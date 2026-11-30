@@ -143,6 +143,18 @@ CLIENT_URL=https://fikrnot-1.onrender.com
 
 `CLIENT_URL` may contain comma-separated additional origins. CORS always permits the deployed FikrNot frontend and local Vite development origins (`http://localhost:3000` and `http://localhost:5173`). On Render, set `CLIENT_URL=https://fikrnot-1.onrender.com`.
 
+### Persistent report image storage
+
+Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` on the backend service in Render. New report uploads are stored in Cloudinary and MongoDB receives Cloudinary's HTTPS `secure_url` and `public_id`. Production uploads return HTTP 503 when these settings are missing instead of saving files to Render's ephemeral filesystem. Local development can still use the backend's `uploads/` directory when Cloudinary is not configured; those URLs use the backend origin (`http://localhost:5000` by default), not `CLIENT_URL`.
+
+To migrate existing lost/found report images whose original files are still available in `backend/src/uploads`, provide the appropriate `MONGODB_URI` and the three Cloudinary variables in the backend environment, then run from `backend/`:
+
+```sh
+node src/scripts/migrateLocalReportImages.js
+```
+
+The script replaces each migrated image URL and public ID on its existing report. It leaves records unchanged when their original file is missing and reports those counts; files already lost from an ephemeral Render filesystem cannot be recovered by the application and must be re-uploaded by the report owner.
+
 ### Demo Rector access
 
 On the backend Render service, set `DEMO_RECTOR_EMAIL`, `DEMO_RECTOR_PASSWORD`, and `DEMO_HOSTEL_NAME`. Choose `DEMO_HOSTEL_NAME` from a hostel that already exists in the target database, is active, has no Rector assignment, and has no users or lost/found reports; copy its exact name from Atlas. Do not use the inactive legacy `Shivaji Hostel` or `Tagore Hostel`, and do not activate or rename a real hostel for the demo. Keep database credentials and JWT secrets only in the backend service environment; never add them to frontend variables.

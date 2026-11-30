@@ -52,10 +52,23 @@ const handleImageUpload = async (req, res, next) => {
       return next();
     }
 
-    const isCloudinaryConfigured =
+    const isCloudinaryConfigured = Boolean(
       env.CLOUDINARY_CLOUD_NAME &&
+      env.CLOUDINARY_API_KEY &&
+      env.CLOUDINARY_API_SECRET &&
       env.CLOUDINARY_CLOUD_NAME !== 'demo_cloud' &&
-      env.CLOUDINARY_CLOUD_NAME !== 'your_cloudinary_cloud_name';
+      env.CLOUDINARY_CLOUD_NAME !== 'your_cloudinary_cloud_name'
+    );
+
+    // Render's service filesystem is ephemeral. Do not save production
+    // uploads locally and return URLs that cannot survive restarts/deploys.
+    if (!isCloudinaryConfigured && process.env.NODE_ENV === 'production') {
+      const storageError = new Error(
+        'Image storage is not configured. Set the Cloudinary environment variables before uploading images.'
+      );
+      storageError.statusCode = 503;
+      return next(storageError);
+    }
 
     const uploadsDir = path.join(__dirname, '../uploads');
 
@@ -96,9 +109,9 @@ const handleImageUpload = async (req, res, next) => {
           fs.writeFileSync(filePath, file.buffer);
           localFilePaths.push(filePath);
 
-          const baseUrl =
-            env.CLIENT_URL ||
-            `http://localhost:${env.PORT || 5000}`;
+          // Local uploads are served by this backend, not by the frontend
+          // origin in CLIENT_URL.
+          const baseUrl = `http://localhost:${env.PORT || 5000}`;
 
           uploadedImages.push({
             url: `${baseUrl}/uploads/${uniqueName}`,
