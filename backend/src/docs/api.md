@@ -16,13 +16,13 @@ Base URL: `/api`
   "email": "rahul.sharma@fikrnot.edu",
   "password": "Student123!",
   "phone": "9123456781",
-  "studentId": "STU-2024-001",
+  "studentId": "STU2024001",
   "hostelId": "660c1f5e8f1b2c001a8d4e11",
   "course": "B.Tech",
   "department": "Computer Science",
   "year": 3,
   "semester": 5,
-  "roomNumber": "A-204"
+  "roomNumber": "204"
 }
 ```
 - **Response**: `201 Created`

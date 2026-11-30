@@ -120,6 +120,20 @@ import { CATEGORIES } from "../utils/constants";
 import { buildReportLocation, validateReportLocation } from "../utils/reportLocation";
 import { fmtDate, entityId, imageUrl } from "../utils/formatters";
 import { homePathForUser } from "../utils/roleRouting";
+import {
+  allRequirementsMet,
+  getRegistrationEmailRequirements,
+  getRegistrationPasswordRequirements,
+} from "../utils/registrationValidation";
+import {
+  getRegistrationDepartmentOptions,
+  registrationCourses,
+  registrationDepartments,
+  updateRegistrationCourse,
+  updateRegistrationDepartment,
+  validateRegistrationFields,
+} from "../utils/registrationFields";
+import { validateReportItemFields } from "../../../shared/itemValidation.mjs";
 
 function PageHead({ eyebrow, title, description, children }) {
   return (
@@ -740,16 +754,33 @@ export function Register() {
     }),
     [err, E] = useState(""),
     [busy, B] = useState(false),
-    [showPassword, P] = useState(false);
+    [showPassword, P] = useState(false),
+    [showRegistrationRequirements, setShowRegistrationRequirements] =
+      useState(false),
+    [showRegistrationFieldErrors, setShowRegistrationFieldErrors] =
+      useState(false);
+  const emailRequirements = getRegistrationEmailRequirements(form.email);
+  const passwordRequirements = getRegistrationPasswordRequirements(form.password);
+  const registrationFieldErrors = validateRegistrationFields(form);
+  const emailIsValid = allRequirementsMet(emailRequirements);
+  const passwordIsValid = allRequirementsMet(passwordRequirements);
+  const departmentOptions = getRegistrationDepartmentOptions(form.course);
   if (user) return <Navigate to="/dashboard" />;
   async function submit(e) {
     e.preventDefault();
+    setShowRegistrationRequirements(true);
+    setShowRegistrationFieldErrors(true);
+    if (!emailIsValid || !passwordIsValid) {
+      E("");
+      return;
+    }
+    if (Object.keys(registrationFieldErrors).length) return;
     B(true);
     E("");
     try {
       await register({
         ...form,
-        year: Number(form.year || 1),
+        year: Number(form.year),
         semester: Number(form.semester || 1),
       });
       nav("/dashboard");
@@ -790,11 +821,19 @@ export function Register() {
             <RegistrationControl icon={ShieldCheck}>
               <input
                 required
+                aria-invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.studentId)}
+                aria-describedby="registration-student-id-error"
+                onInvalid={() => setShowRegistrationFieldErrors(true)}
                 placeholder="Enter your student ID"
                 value={form.studentId}
                 onChange={(e) => F({ ...form, studentId: e.target.value })}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.studentId && (
+              <small className="registration-field-error" id="registration-student-id-error" role="alert">
+                {registrationFieldErrors.studentId}
+              </small>
+            )}
           </label>
           <label>
             Email address
@@ -802,12 +841,28 @@ export function Register() {
               <input
                 type="email"
                 autoComplete="email"
-                placeholder="you@campus.edu"
+                placeholder="Example: Abc1#xyz@gmail.com"
                 required
+                aria-invalid={showRegistrationRequirements && !emailIsValid}
+                aria-describedby="registration-email-requirements"
+                onInvalid={() => setShowRegistrationRequirements(true)}
                 value={form.email}
                 onChange={(e) => F({ ...form, email: e.target.value })}
               />
             </RegistrationControl>
+            <RegistrationRequirements
+              id="registration-email-requirements"
+              summary="Email must end with @gmail.com and contain at least one uppercase letter, lowercase letter, number and special character before the domain."
+              requirements={[
+                ["format", "Valid email format"],
+                ["domain", "Ends with @gmail.com"],
+                ["uppercase", "Uppercase letter before the domain"],
+                ["lowercase", "Lowercase letter before the domain"],
+                ["number", "Number before the domain"],
+                ["special", "Special character before the domain"],
+              ]}
+              values={emailRequirements}
+            />
           </label>
           <label>
             <span className="registration-label-text">
@@ -816,12 +871,20 @@ export function Register() {
             <RegistrationControl icon={Phone}>
               <input
                 type="tel"
+                inputMode="numeric"
                 autoComplete="tel"
+                aria-invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.phone)}
+                aria-describedby="registration-phone-error"
                 placeholder="Enter your phone number"
                 value={form.phone}
                 onChange={(e) => F({ ...form, phone: e.target.value })}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.phone && (
+              <small className="registration-field-error" id="registration-phone-error" role="alert">
+                {registrationFieldErrors.phone}
+              </small>
+            )}
           </label>
           <label>
             Hostel
@@ -852,43 +915,91 @@ export function Register() {
             Room number
             <RegistrationControl icon={MapPin}>
               <input
-                placeholder="Enter your room number"
+                inputMode="numeric"
+                aria-invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.roomNumber)}
+                aria-describedby="registration-room-number-error"
+                placeholder="3-digit room number"
                 value={form.roomNumber}
                 onChange={(e) => F({ ...form, roomNumber: e.target.value })}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.roomNumber && (
+              <small className="registration-field-error" id="registration-room-number-error" role="alert">
+                {registrationFieldErrors.roomNumber}
+              </small>
+            )}
           </label>
           <label>
             Course
             <RegistrationControl icon={PackageSearch}>
-              <input
-                placeholder="Enter your course"
+              <RegistrationDropdown
+                id="registration-course"
+                label="Course"
+                options={registrationCourses.map((course) => ({ value: course, label: course }))}
+                placeholder="Choose your course"
+                required
+                invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.course)}
+                describedBy="registration-course-error"
+                onInvalid={() => setShowRegistrationFieldErrors(true)}
                 value={form.course}
-                onChange={(e) => F({ ...form, course: e.target.value })}
+                onChange={(course) => F(updateRegistrationCourse(form, course))}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.course && (
+              <small className="registration-field-error" id="registration-course-error" role="alert">
+                {registrationFieldErrors.course}
+              </small>
+            )}
           </label>
           <label>
             Department
             <RegistrationControl icon={Building2}>
-              <input
-                placeholder="Enter your department"
+              <RegistrationDropdown
+                id="registration-department"
+                label="Department"
+                options={departmentOptions}
+                placeholder={
+                  !form.course
+                    ? "Choose a course first"
+                    : departmentOptions.length
+                      ? "Choose your department"
+                      : "No department options available"
+                }
+                disabled={!form.course || departmentOptions.length === 0}
+                required
+                invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.department)}
+                describedBy="registration-department-error"
+                onInvalid={() => setShowRegistrationFieldErrors(true)}
                 value={form.department}
-                onChange={(e) => F({ ...form, department: e.target.value })}
+                onChange={(department) => F(updateRegistrationDepartment(form, department))}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.department && (
+              <small className="registration-field-error" id="registration-department-error" role="alert">
+                {registrationFieldErrors.department}
+              </small>
+            )}
           </label>
           <label>
             Year
             <RegistrationControl icon={CalendarDays}>
               <input
-                type="number"
-                min="1"
-                placeholder="Enter your year"
+                type="text"
+                inputMode="numeric"
+                required
+                aria-invalid={showRegistrationFieldErrors && Boolean(registrationFieldErrors.year)}
+                aria-describedby="registration-year-error"
+                onInvalid={() => setShowRegistrationFieldErrors(true)}
+                placeholder="Enter academic year"
                 value={form.year}
                 onChange={(e) => F({ ...form, year: e.target.value })}
               />
             </RegistrationControl>
+            {showRegistrationFieldErrors && registrationFieldErrors.year && (
+              <small className="registration-field-error" id="registration-year-error" role="alert">
+                {registrationFieldErrors.year}
+              </small>
+            )}
           </label>
           <label>
             Password
@@ -902,6 +1013,9 @@ export function Register() {
                 minLength="6"
                 autoComplete="new-password"
                 placeholder="Enter your password"
+                aria-invalid={showRegistrationRequirements && !passwordIsValid}
+                aria-describedby="registration-password-requirements"
+                onInvalid={() => setShowRegistrationRequirements(true)}
                 value={form.password}
                 onChange={(e) => F({ ...form, password: e.target.value })}
               />
@@ -913,6 +1027,18 @@ export function Register() {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </RegistrationControl>
+            <RegistrationRequirements
+              id="registration-password-requirements"
+              summary="Password must be at least 6 characters long and contain an uppercase letter, lowercase letter, number and special character."
+              requirements={[
+                ["length", "At least 6 characters"],
+                ["uppercase", "Uppercase letter"],
+                ["lowercase", "Lowercase letter"],
+                ["number", "Number"],
+                ["special", "Special character"],
+              ]}
+              values={passwordRequirements}
+            />
           </label>
         </div>
         <button
@@ -935,6 +1061,218 @@ function RegistrationControl({ icon: Icon, className = "", children }) {
     <span className={`registration-control ${className}`}>
       <Icon size={20} aria-hidden="true" />
       {children}
+    </span>
+  );
+}
+
+function RegistrationRequirements({ id, summary, requirements, values }) {
+  return (
+    <div className="registration-requirements" id={id} aria-live="polite">
+      <small>{summary}</small>
+      <ul>
+        {requirements.map(([key, label]) => (
+          <li className={values[key] ? "is-met" : ""} key={key}>
+            <span aria-hidden="true">{values[key] ? "✓" : "○"}</span>
+            {label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RegistrationDropdown({
+  id,
+  label,
+  options,
+  value,
+  placeholder,
+  onChange,
+  disabled = false,
+  required = false,
+  invalid = false,
+  describedBy,
+  onInvalid,
+}) {
+  const controlRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const optionRefs = useRef([]);
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [position, setPosition] = useState(null);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+  const listId = `${id}-options`;
+
+  const updatePosition = useCallback(() => {
+    const rect = controlRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const viewportPadding = 8;
+    const gap = 6;
+    const desiredHeight = Math.min(options.length * 40 + 10, 272);
+    const below = Math.max(
+      0,
+      window.innerHeight - rect.bottom - viewportPadding - gap,
+    );
+    const above = Math.max(0, rect.top - viewportPadding - gap);
+    const openAbove = below < desiredHeight && above > below;
+    const maxHeight = Math.min(desiredHeight, openAbove ? above : below);
+    const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+    const left = Math.max(
+      viewportPadding,
+      Math.min(rect.left, window.innerWidth - width - viewportPadding),
+    );
+    setPosition({
+      left,
+      width,
+      maxHeight,
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - gap - maxHeight)
+        : rect.bottom + gap,
+    });
+  }, [options.length]);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    updatePosition();
+    const closeOnOutsidePointer = (event) => {
+      if (
+        !controlRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (open) optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
+  }, [open, activeIndex]);
+
+  function choose(option) {
+    onChange(option.value);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function handleKeyDown(event) {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+        setOpen(true);
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) =>
+        (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length,
+      );
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(event.key === "Home" ? 0 : options.length - 1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (options[activeIndex]) choose(options[activeIndex]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+    }
+  }
+
+  return (
+    <span
+      ref={controlRef}
+      className={`registration-dropdown-control${disabled ? " is-disabled" : ""}`}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`registration-dropdown-trigger${selectedOption ? " has-value" : ""}`}
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
+        aria-disabled={disabled}
+        aria-required={required}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        disabled={disabled}
+        onClick={() => {
+          setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+          setOpen((current) => !current);
+        }}
+        onKeyDown={handleKeyDown}
+      >
+        <span>{selectedOption?.label || placeholder}</span>
+      </button>
+      <ChevronDown className="registration-dropdown-chevron" size={18} aria-hidden="true" />
+      <input
+        className="registration-dropdown-required"
+        tabIndex={-1}
+        required={required}
+        disabled={disabled}
+        value={value}
+        onChange={() => {}}
+        onInvalid={(event) => {
+          event.preventDefault();
+          onInvalid?.();
+          triggerRef.current?.focus();
+          setOpen(true);
+        }}
+        aria-hidden="true"
+      />
+      {open && position &&
+        createPortal(
+          <div
+            ref={menuRef}
+            id={listId}
+            className="registration-dropdown-menu"
+            role="listbox"
+            aria-label={label}
+            style={{
+              left: position.left,
+              top: position.top,
+              width: position.width,
+              maxHeight: position.maxHeight,
+            }}
+          >
+            {options.map((option, index) => (
+              <button
+                ref={(node) => { optionRefs.current[index] = node; }}
+                id={`${listId}-${index}`}
+                key={option.value}
+                type="button"
+                tabIndex={-1}
+                role="option"
+                aria-selected={option.value === value}
+                className={`registration-dropdown-option${option.value === value ? " is-selected" : ""}${index === activeIndex ? " is-active" : ""}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => choose(option)}
+              >
+                {option.label}
+                {option.value === value && <CheckCircle2 size={16} aria-hidden="true" />}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }
@@ -1692,6 +2030,8 @@ export function ReportForm({ type = "lost", edit = false }) {
   const [step, setStep] = useState(1);
   const [err, E] = useState(""),
     [busy, B] = useState(false);
+  const [itemFieldsTouched, setItemFieldsTouched] = useState({});
+  const itemFieldErrors = validateReportItemFields(form, CATEGORIES);
   useEffect(
     () => () => {
       objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -1787,9 +2127,10 @@ export function ReportForm({ type = "lost", edit = false }) {
   }
   function validateStep(stepNumber) {
     if (stepNumber === 1) {
-      if (!form.itemName.trim()) return "Enter the item name to continue.";
-      if (!CATEGORIES.includes(form.category))
-        return "Choose an item category to continue.";
+      setItemFieldsTouched({ itemName: true, category: true, brand: true });
+      if (itemFieldErrors.itemName) return itemFieldErrors.itemName;
+      if (itemFieldErrors.category) return itemFieldErrors.category;
+      if (itemFieldErrors.brand) return itemFieldErrors.brand;
       if (!form.date)
         return type === "lost"
           ? "Choose when you lost the item."
@@ -1968,8 +2309,15 @@ export function ReportForm({ type = "lost", edit = false }) {
                   value={form.itemName}
                   placeholder="e.g. Blue stainless steel bottle"
                   onChange={(e) => F({ ...form, itemName: e.target.value })}
-                  aria-invalid={Boolean(err && !form.itemName.trim())}
+                  onBlur={() => setItemFieldsTouched((current) => ({ ...current, itemName: true }))}
+                  aria-invalid={Boolean(itemFieldsTouched.itemName && itemFieldErrors.itemName)}
+                  aria-describedby="report-item-name-error"
                 />
+                {itemFieldsTouched.itemName && itemFieldErrors.itemName && (
+                  <small className="registration-field-error" id="report-item-name-error" role="alert">
+                    {itemFieldErrors.itemName}
+                  </small>
+                )}
               </label>
               <label>
                 <span className="report-field-label">
@@ -1977,11 +2325,17 @@ export function ReportForm({ type = "lost", edit = false }) {
                 </span>
                 <ReportCategoryDropdown
                   value={form.category}
-                  onChange={(category) =>
-                    F((current) => ({ ...current, category }))
-                  }
-                  invalid={Boolean(err && !form.category)}
+                  onChange={(category) => {
+                    setItemFieldsTouched((current) => ({ ...current, category: true }));
+                    F((current) => ({ ...current, category }));
+                  }}
+                  invalid={Boolean(itemFieldsTouched.category && itemFieldErrors.category)}
                 />
+                {itemFieldsTouched.category && itemFieldErrors.category && (
+                  <small className="registration-field-error" role="alert">
+                    {itemFieldErrors.category}
+                  </small>
+                )}
               </label>
               <label>
                 <span className="report-field-label">
@@ -1991,7 +2345,15 @@ export function ReportForm({ type = "lost", edit = false }) {
                   value={form.brand}
                   placeholder="e.g. Nike"
                   onChange={(e) => F({ ...form, brand: e.target.value })}
+                  onBlur={() => setItemFieldsTouched((current) => ({ ...current, brand: true }))}
+                  aria-invalid={Boolean(itemFieldsTouched.brand && itemFieldErrors.brand)}
+                  aria-describedby="report-brand-error"
                 />
+                {itemFieldsTouched.brand && itemFieldErrors.brand && (
+                  <small className="registration-field-error" id="report-brand-error" role="alert">
+                    {itemFieldErrors.brand}
+                  </small>
+                )}
               </label>
               <label>
                 <span className="report-field-label">
@@ -3605,7 +3967,7 @@ export function RectorStudents() {
             value={course}
             options={[
               { value: "", label: "All courses" },
-              ...(summary.data?.courses || []).map((item) => ({ value: item, label: item })),
+              ...registrationCourses.map((item) => ({ value: item, label: item })),
             ]}
             onChange={(value) => { setCourse(value); setPage(1); }}
           />
@@ -3616,7 +3978,7 @@ export function RectorStudents() {
             value={department}
             options={[
               { value: "", label: "All departments" },
-              ...(summary.data?.departments || []).map((item) => ({ value: item, label: item })),
+              ...registrationDepartments.map((item) => ({ value: item, label: item })),
             ]}
             onChange={(value) => { setDepartment(value); setPage(1); }}
           />

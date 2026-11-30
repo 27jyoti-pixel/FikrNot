@@ -5,7 +5,7 @@ const { validationResult } = require('express-validator');
 const User = require('../../models/User');
 const Hostel = require('../../models/Hostel');
 const env = require('../../config/env');
-const { registerValidator } = require('../../utils/validators');
+const { registerValidator, loginValidator } = require('../../utils/validators');
 const { authorize, verifyRectorHostelScope } = require('../../middlewares/roleMiddleware');
 const FoundReport = require('../../models/FoundReport');
 const foundService = require('../found/foundService');
@@ -23,6 +23,146 @@ const withOverrides = async (overrides, action) => {
     for (const [target, value] of originals) Object.assign(target, value);
   }
 };
+
+const registrationValidationErrors = async (email, password) => {
+  const request = {
+    body: {
+      name: 'Validation User',
+      email,
+      password,
+      role: 'student',
+      hostelId: '65a000000000000000000002',
+      studentId: 'STUVALIDATION',
+      phone: '9123456789',
+      roomNumber: '201',
+      course: 'B.Tech',
+      department: 'Computer Science and Engineering',
+      year: 1
+    }
+  };
+  await Promise.all(registerValidator.map((validator) => validator.run(request)));
+  return validationResult(request).array();
+};
+
+test('registration validator accepts the required Gmail email and strong password', async () => {
+  const errors = await registrationValidationErrors('Abc1#xyz@gmail.com', 'Abc#12');
+  assert.equal(errors.length, 0);
+});
+
+test('registration validator rejects email addresses missing each required condition', async () => {
+  const invalidEmails = [
+    'abc1#xyz@gmail.com',
+    'ABC1#XYZ@gmail.com',
+    'Abc#xyz@gmail.com',
+    'Abc1xyz@gmail.com',
+    'Abc1#xyz@example.com',
+    'Abc1#xyz@gmail',
+    'not-an-email'
+  ];
+
+  for (const email of invalidEmails) {
+    const errors = await registrationValidationErrors(email, 'Abc#12');
+    assert.ok(errors.some((error) => error.path === 'email'), email);
+  }
+});
+
+test('registration validator rejects short or incomplete passwords', async () => {
+  const invalidPasswords = [
+    'abcdef',
+    'ABC123',
+    'Abc123',
+    'Ab@1',
+    'abcdef!1',
+    'ABCDEF!1',
+    'Abcdef!',
+    'Abcdef1',
+    'Abc 12'
+  ];
+
+  for (const password of invalidPasswords) {
+    const errors = await registrationValidationErrors('Abc1#xyz@gmail.com', password);
+    assert.ok(errors.some((error) => error.path === 'password'), password);
+  }
+});
+
+test('login validation continues to accept existing non-Gmail accounts and legacy passwords', async () => {
+  const request = { body: { email: 'legacy@example.edu', password: 'old-pass' } };
+  await Promise.all(loginValidator.map((validator) => validator.run(request)));
+  assert.equal(validationResult(request).array().length, 0);
+});
+
+test('registration validator enforces phone, student ID, and room number formats', async () => {
+  const base = {
+    name: 'Validation User',
+    email: 'Abc1#xyz@gmail.com',
+    password: 'Abc#12',
+    role: 'student',
+    hostelId: '65a000000000000000000002',
+    studentId: 'STU2024A',
+    phone: '9123456789',
+    roomNumber: '201',
+    course: 'B.Tech',
+    department: 'Computer Science and Engineering',
+    year: 1
+  };
+  const validate = async (overrides) => {
+    const request = { body: { ...base, ...overrides } };
+    await Promise.all(registerValidator.map((validator) => validator.run(request)));
+    return validationResult(request).array();
+  };
+
+  assert.equal((await validate({})).length, 0);
+  for (const phone of ['123456789', '12345678901', '12345abcde', '12345-7890']) {
+    assert.ok((await validate({ phone })).some((error) => error.path === 'phone'), phone);
+  }
+  assert.equal((await validate({ phone: '' })).some((error) => error.path === 'phone'), false);
+
+  for (const studentId of ['STU 2024', 'STU-2024', '']) {
+    assert.ok((await validate({ studentId })).some((error) => error.path === 'studentId'), studentId);
+  }
+
+  for (const roomNumber of ['20', '2010', 'A01', '2-1']) {
+    assert.ok((await validate({ roomNumber })).some((error) => error.path === 'roomNumber'), roomNumber);
+  }
+});
+
+test('registration validator requires a supported course and its matching department', async () => {
+  const base = {
+    name: 'Validation User',
+    email: 'Abc1#xyz@gmail.com',
+    password: 'Abc#12',
+    role: 'student',
+    hostelId: '65a000000000000000000002',
+    studentId: 'STU2024A',
+    phone: '',
+    roomNumber: '',
+    course: 'B.Tech',
+    department: 'Computer Science and Engineering',
+    year: 1
+  };
+  const validate = async (overrides) => {
+    const request = { body: { ...base, ...overrides } };
+    await Promise.all(registerValidator.map((validator) => validator.run(request)));
+    return validationResult(request).array();
+  };
+
+  assert.equal((await validate({})).length, 0);
+  for (const course of ['Ph.D.', '']) {
+    assert.ok((await validate({ course })).some((error) => error.path === 'course'), course);
+  }
+  assert.ok((await validate({ department: 'CAD/CAM' }))
+    .some((error) => error.path === 'department'));
+  assert.ok((await validate({ department: 'Unknown Department' }))
+    .some((error) => error.path === 'department'));
+  assert.ok((await validate({ department: '' }))
+    .some((error) => error.path === 'department'));
+
+  for (const year of ['abc', '2.5', '2!', 0, '']) {
+    assert.ok((await validate({ year })).some((error) => error.path === 'year'), String(year));
+  }
+  assert.equal((await validate({ year: '4' })).length, 0);
+  assert.equal((await validate({ course: 'M.Tech', department: 'CAD/CAM', year: 1 })).length, 0);
+});
 
 function makeUser({
   id = '65a000000000000000000001',
@@ -198,8 +338,10 @@ test('demo login gives a safe unavailable response when no provisioned account e
 test('public registration rejects the Rector role and service registration always creates a Student', async () => {
   const request = {
     body: {
-      name: 'Public User', email: 'public@example.edu', password: 'password123',
-      role: 'rector', hostelId: '65a000000000000000000002', studentId: 'STU-001'
+      name: 'Public User', email: 'Public1#User@gmail.com', password: 'Password#1',
+      role: 'rector', hostelId: '65a000000000000000000002', studentId: 'STU001',
+      phone: '9123456789', roomNumber: '201', course: 'B.Tech',
+      department: 'Computer Science and Engineering', year: 1
     }
   };
   await Promise.all(registerValidator.map((validator) => validator.run(request)));
@@ -215,8 +357,10 @@ test('public registration rejects the Rector role and service registration alway
     [Hostel, { findById: async () => ({ isActive: true }) }]
   ], async () => {
     const result = await authService.registerStudent({
-      name: 'Public User', email: 'public@example.edu', password: 'password123',
-      role: 'rector', hostelId: '65a000000000000000000002', studentId: 'STU-001'
+      name: 'Public User', email: 'Public1#User@gmail.com', password: 'Password#1',
+      role: 'rector', hostelId: '65a000000000000000000002', studentId: 'STU001',
+      phone: '9123456789', roomNumber: '201', course: 'B.Tech',
+      department: 'Computer Science and Engineering', year: 1
     });
     assert.equal(result.user.role, 'student');
     assert.equal(created[0].role, 'student');
