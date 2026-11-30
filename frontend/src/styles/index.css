@@ -716,7 +716,7 @@ summary:focus-visible {
 .item-image img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .item-image .type-chip {
   position: absolute;
@@ -970,7 +970,7 @@ summary:focus-visible {
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: cover;
+  object-fit: contain;
 }
 .image-remove-button {
   min-height: 38px;
@@ -1501,7 +1501,7 @@ summary:focus-visible {
 .dashboard-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .dashboard-item .mini-title small {
   margin-top: 3px;
@@ -4266,6 +4266,17 @@ textarea:focus-visible {
   min-height: calc(100dvh - 104px);
   align-items: center;
 }
+.content.report-page.report-page-location {
+  height: auto;
+  min-height: calc(100dvh - 104px);
+  align-items: stretch;
+}
+.report-page-location .report-workspace {
+  height: auto;
+  min-height: calc(100dvh - 132px);
+  flex: 0 0 auto;
+  align-items: stretch;
+}
 .report-page-photos .report-workspace {
   width: 100%;
   min-height: auto;
@@ -4767,18 +4778,23 @@ textarea:focus-visible {
   max-width: 100%;
 }
 .report-step-3 .report-step-panel {
-  flex: 1 1 0;
+  flex: 0 0 auto;
   min-height: 0;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto;
 }
 .report-location-step {
-  height: 100%;
+  height: auto;
+  min-height: 0;
+  align-content: start;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 18px;
 }
 .report-step-3 .report-form-actions {
   min-width: 0;
   margin-top: 0;
+  padding-top: 14px;
+  border-top: 1px solid #ecefe8;
   flex-wrap: wrap;
 }
 .report-step-3 .report-form-actions > button {
@@ -4795,27 +4811,61 @@ textarea:focus-visible {
 .report-location-step .location-map-panel {
   display: grid;
   height: auto;
-  min-height: 0;
+  min-height: auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto;
-  gap: 8px;
+  gap: 12px;
 }
 .report-location-step .location-selector {
   display: flex;
-  height: 100%;
-  min-height: 0;
+  height: auto;
+  min-height: auto;
   flex-direction: column;
+  overflow: visible;
+  padding: 18px 20px;
+  gap: 14px;
 }
 .report-location-step .location-entry-area {
   display: flex;
-  min-height: 0;
+  height: auto;
+  min-height: auto;
   flex: 0 0 auto;
   flex-direction: column;
   overflow: visible;
 }
 .report-location-step .location-entry-area > label {
+  display: flex;
   width: 100%;
-  margin-block: auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+  line-height: 1.4;
+}
+.report-location-step .location-entry-manual input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #dddcd5;
+  border-radius: var(--report-control-radius, 12px);
+  background: #fffefa;
+  color: #283d38;
+  font: inherit;
+  font-weight: 400;
+  outline: none;
+}
+.report-location-step .location-entry-manual input:focus {
+  border-color: #789580;
+  box-shadow: 0 0 0 3px rgba(120, 149, 128, 0.15);
+}
+.report-location-step .location-entry-manual input::placeholder {
+  color: #8b9291;
+  opacity: 1;
 }
 .report-location-step .location-mode-card {
   box-sizing: border-box;
@@ -4837,8 +4887,8 @@ textarea:focus-visible {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  height: 360px;
-  min-height: 280px;
+  height: 300px;
+  min-height: 260px;
   overflow: hidden;
   isolation: isolate;
   border-radius: 12px;
@@ -5189,16 +5239,10 @@ textarea:focus-visible {
   }
   .report-location-step {
     height: auto;
+    min-height: 0;
+    align-content: start;
     grid-template-rows: auto auto;
-  }
-  .report-location-step .location-selector {
-    height: auto;
-    overflow: visible;
-  }
-  .report-location-step .location-entry-area {
-    height: auto;
-    flex: 0 0 auto;
-    overflow: visible;
+    gap: 16px;
   }
   .report-location-step .location-selector {
     height: auto;
@@ -5218,7 +5262,8 @@ textarea:focus-visible {
     flex-direction: column;
   }
   .report-location-step .location-map {
-    height: clamp(260px, 38vh, 340px);
+    height: clamp(230px, 55vw, 260px);
+    min-height: 230px;
   }
   .report-main-card .report-details-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -9126,7 +9171,7 @@ html {
   background: #e9efe5;
 }
 .detail-photo img {
-  object-fit: cover;
+  object-fit: contain;
 }
 .detail-body {
   display: flex;
@@ -11612,7 +11657,7 @@ html {
 .rector-report-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .rector-row-main {
   min-width: 0;
@@ -13869,4 +13914,129 @@ html {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: minmax(54px, auto);
   }
+}
+
+.moderation-action-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.moderation-action-field > label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.moderation-panel .moderation-reason {
+  box-sizing: border-box;
+  width: 100%;
+  height: 96px;
+  min-height: 96px;
+  max-height: 96px;
+  overflow-y: auto;
+  resize: none;
+  line-height: 1.45;
+}
+.moderation-action-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.moderation-action-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 13px;
+  border: 1px solid #dfddd4;
+  border-radius: 10px;
+  color: #214536;
+  background: #fffefa;
+  box-shadow: none;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.moderation-action-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.moderation-action-trigger > svg {
+  flex: 0 0 auto;
+  color: #527360;
+}
+.moderation-action-trigger:hover {
+  border-color: #bdcbbd;
+  background: #fffefa;
+}
+.moderation-action-trigger:focus-visible {
+  border-color: #789580;
+  outline: 3px solid rgba(120, 149, 128, 0.2);
+  outline-offset: 1px;
+}
+.moderation-action-trigger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.moderation-action-menu {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 10001;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #dfddd4;
+  border-radius: 11px;
+  color: #214536;
+  background: #fffefa;
+  box-shadow: 0 8px 22px rgba(34, 54, 44, 0.1);
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-size: 14px;
+  overscroll-behavior: contain;
+}
+.moderation-action-option {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #214536;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.moderation-action-option:hover,
+.moderation-action-option:active,
+.moderation-action-option:focus-visible,
+.moderation-action-option.is-active {
+  color: #183e33;
+  background: #eef3ec;
+}
+.moderation-action-option:focus-visible {
+  outline: 2px solid #789580;
+  outline-offset: -2px;
+}
+.moderation-action-option.is-selected {
+  color: #214b39;
+  background: #e2ebdf;
+  font-weight: 600;
+}
+.moderation-action-option > svg {
+  flex: 0 0 auto;
+  color: #285e43;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapPin } from "lucide-react";
+import { clearReportLocation, switchReportLocationMode, updateReportLocationArea } from "../../utils/reportLocation.js";
 
 const CAMPUS_CENTER = [22.288927, 73.364058];
 const markerIcon = L.divIcon({
@@ -20,7 +21,7 @@ export default function LocationSelector({ value, onChange, error = "" }) {
   latestValue.current = value;
   latestOnChange.current = onChange;
   const [mode, setMode] = useState(value.mode || (value.coordinates ? "map" : value.area ? "manual" : ""));
-  const [confirmed, setConfirmed] = useState(Boolean(value.confirmed || value.coordinates));
+  const [confirmed, setConfirmed] = useState(Boolean(value.confirmed));
   const [mapStatus, setMapStatus] = useState("idle");
   const [tileWarning, setTileWarning] = useState(false);
   useEffect(() => {
@@ -32,21 +33,22 @@ export default function LocationSelector({ value, onChange, error = "" }) {
     Array.isArray(value.coordinates) &&
     value.coordinates.length === 2 &&
     Number.isFinite(Number(value.coordinates[0])) &&
-    Number.isFinite(Number(value.coordinates[1]));
+    Number.isFinite(Number(value.coordinates[1])) &&
+    Math.abs(Number(value.coordinates[0])) <= 180 &&
+    Math.abs(Number(value.coordinates[1])) <= 90;
 
   function chooseMode(nextMode) {
+    const nextValue = switchReportLocationMode(value, nextMode);
     setMode(nextMode);
-    const nextConfirmed = nextMode === "manual" || (nextMode === "map" && validPoint);
-    const nextArea = nextMode === "manual" && /^Map point \(/.test(value.area)
-      ? ""
-      : value.area;
-    setConfirmed(nextConfirmed);
-    onChange({ ...value, area: nextArea, mode: nextMode, confirmed: nextConfirmed, coordinates: nextMode === "manual" ? null : value.coordinates });
+    setConfirmed(nextValue.confirmed);
+    onChange(nextValue);
   }
 
   function selectPoint(coordinates) {
     setConfirmed(false);
-    latestOnChange.current({ ...latestValue.current, coordinates, confirmed: false });
+    const current = latestValue.current;
+    const mapArea = current.mapArea ?? (current.mode === "map" ? current.area : "") ?? "";
+    latestOnChange.current({ ...current, mode: "map", area: mapArea, mapArea, coordinates, confirmed: false, mapConfirmed: false });
   }
 
   function placeMarker(lat, lng) {
@@ -61,7 +63,7 @@ export default function LocationSelector({ value, onChange, error = "" }) {
   }
 
   useEffect(() => {
-    if (mode !== "map" || !mapElement.current || mapElement.current._leaflet_id) return;
+    if (mode !== "map" || !mapElement.current || mapInstance.current) return;
     let map;
     let resizeObserver;
     let initialResizeFrame;
@@ -72,11 +74,16 @@ export default function LocationSelector({ value, onChange, error = "" }) {
     setTileWarning(false);
     try {
       const current = latestValue.current;
-      const hasPoint = Array.isArray(current.coordinates) && current.coordinates.length === 2;
+      const hasPoint =
+        Array.isArray(current.coordinates) &&
+        current.coordinates.length === 2 &&
+        Number.isFinite(Number(current.coordinates[0])) &&
+        Number.isFinite(Number(current.coordinates[1])) &&
+        Math.abs(Number(current.coordinates[0])) <= 180 &&
+        Math.abs(Number(current.coordinates[1])) <= 90;
       const center = hasPoint ? [Number(current.coordinates[1]), Number(current.coordinates[0])] : CAMPUS_CENTER;
       map = L.map(mapElement.current, { scrollWheelZoom: true }).setView(center, hasPoint ? 16 : 15);
       mapInstance.current = map;
-      mapElement.current._leaflet_map = map;
       tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
@@ -84,18 +91,27 @@ export default function LocationSelector({ value, onChange, error = "" }) {
       tileLayer.on("tileerror", () => setTileWarning(true));
       tileLayer.on("tileload", () => setTileWarning(false));
       map.on("click", (event) => placeMarker(event.latlng.lat, event.latlng.lng));
-      map.whenReady(() => { if (active) setMapStatus("ready"); });
       const invalidateMapSize = () => map.invalidateSize({ pan: false });
       initialResizeFrame = requestAnimationFrame(invalidateMapSize);
       if (typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(invalidateMapSize);
+        resizeObserver = new ResizeObserver(() => {
+          if (active) invalidateMapSize();
+        });
         resizeObserver.observe(mapElement.current);
       } else {
         resizeHandler = invalidateMapSize;
         window.addEventListener("resize", resizeHandler);
       }
+      map.whenReady(() => {
+        if (!active) return;
+        invalidateMapSize();
+        setMapStatus("ready");
+      });
     } catch (initializationError) {
       console.error("Could not initialize the report location map.", initializationError);
+      map?.remove();
+      mapInstance.current = null;
+      markerInstance.current = null;
       setMapStatus("error");
     }
     return () => {
@@ -106,10 +122,6 @@ export default function LocationSelector({ value, onChange, error = "" }) {
       map?.remove();
       mapInstance.current = null;
       markerInstance.current = null;
-      if (mapElement.current) {
-        delete mapElement.current._leaflet_id;
-        delete mapElement.current._leaflet_map;
-      }
     };
   }, [mode]);
 
@@ -152,11 +164,11 @@ export default function LocationSelector({ value, onChange, error = "" }) {
             </div>
             <label>
               Place or nearby landmark <span className="optional">(optional)</span>
-              <input id="report-location-area" maxLength="200" value={value.area} placeholder="Optional description, e.g. near the library entrance" onChange={(event) => { setConfirmed(false); onChange({ ...value, area: event.target.value, confirmed: false }); }} />
+              <input id="report-location-area" maxLength="200" value={value.area} placeholder="Optional description, e.g. near the library entrance" onChange={(event) => { setConfirmed(false); onChange(updateReportLocationArea(value, event.target.value)); }} />
             </label>
             <div className="location-selection-row">
               <small>{validPoint ? `Latitude ${Number(value.coordinates[1]).toFixed(6)}, longitude ${Number(value.coordinates[0]).toFixed(6)}${confirmed ? ` · ${value.area || "Map point selected"}` : ""}` : "Click the map to place a marker. You can zoom and pan to choose the point."}</small>
-              <button type="button" className="button outline small" disabled={!validPoint} onClick={() => { const area = value.area.trim() || `Map point (${Number(value.coordinates[1]).toFixed(6)}, ${Number(value.coordinates[0]).toFixed(6)})`; setConfirmed(true); onChange({ ...value, area, confirmed: true }); }}>{confirmed ? "Location confirmed" : "Confirm location"}</button>
+              <button type="button" className="button outline small" disabled={!validPoint} onClick={() => { const area = value.area.trim() || `Map point (${Number(value.coordinates[1]).toFixed(6)}, ${Number(value.coordinates[0]).toFixed(6)})`; setConfirmed(true); onChange({ ...value, area, mapArea: area, confirmed: true, mapConfirmed: true, mode: "map" }); }}>{confirmed ? "Location confirmed" : "Confirm location"}</button>
             </div>
           </div>
         )}
@@ -164,7 +176,7 @@ export default function LocationSelector({ value, onChange, error = "" }) {
         {mode === "manual" && (
           <label className="wide">
             Place or nearby landmark
-            <input id="report-location-area" required maxLength="200" value={value.area} placeholder="e.g. College library, Hostel Block A" aria-invalid={Boolean(error && error.includes("landmark"))} aria-describedby={error && error.includes("landmark") ? "report-location-error" : undefined} onChange={(event) => onChange({ ...value, area: event.target.value, coordinates: null })} />
+            <input id="report-location-area" required maxLength="200" value={value.area} placeholder="e.g. College library, Hostel entrance, or Canteen" aria-invalid={Boolean(error && error.includes("landmark"))} aria-describedby={error && error.includes("landmark") ? "report-location-error" : undefined} onChange={(event) => onChange(updateReportLocationArea(value, event.target.value))} />
           </label>
         )}
 
@@ -176,7 +188,9 @@ export default function LocationSelector({ value, onChange, error = "" }) {
       {(value.area || validPoint) && (
         <button type="button" className="location-clear" onClick={() => {
           setConfirmed(false);
-          onChange({ ...value, area: "", coordinates: null, confirmed: false });
+          markerInstance.current?.remove();
+          markerInstance.current = null;
+          onChange(clearReportLocation(value));
         }}>Clear location selection</button>
       )}
 

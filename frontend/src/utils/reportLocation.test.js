@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReportLocation, validateReportLocation } from "./reportLocation.js";
+import {
+  buildReportLocation,
+  clearReportLocation,
+  switchReportLocationMode,
+  updateReportLocationArea,
+  validateReportLocation,
+} from "./reportLocation.js";
 
 test("manual landmarks validate after trimming; optional details are separate", () => {
   assert.equal(validateReportLocation({ mode: "manual", area: "  Library  " }), "");
@@ -27,4 +33,38 @@ test("payload trims location labels and only sends coordinates for map mode", ()
   assert.deepEqual(buildReportLocation({ mode: "map", area: "", coordinates: [73.3, 22.2] }), {
     area: "Map point (22.200000, 73.300000)", type: "Point", coordinates: [73.3, 22.2],
   });
+});
+
+test("switching methods preserves independent drafts and map coordinates", () => {
+  const mapped = {
+    mode: "map", area: "Near library", mapArea: "Near library", coordinates: [73.3, 22.2],
+    confirmed: true, mapConfirmed: true,
+  };
+  const manual = switchReportLocationMode(mapped, "manual");
+  assert.equal(manual.area, "");
+  assert.deepEqual(manual.coordinates, [73.3, 22.2]);
+  const withManualDraft = updateReportLocationArea(manual, "Hostel Block A");
+  const backToMap = switchReportLocationMode(withManualDraft, "map");
+  assert.equal(backToMap.area, "Near library");
+  assert.deepEqual(backToMap.coordinates, [73.3, 22.2]);
+  assert.equal(validateReportLocation(backToMap), "");
+  assert.equal(switchReportLocationMode(backToMap, "manual").area, "Hostel Block A");
+});
+
+test("editing a map description invalidates confirmation but keeps the chosen point", () => {
+  const edited = updateReportLocationArea({ mode: "map", area: "Old", coordinates: [73.3, 22.2], confirmed: true, mapConfirmed: true }, "New");
+  assert.deepEqual(edited.coordinates, [73.3, 22.2]);
+  assert.equal(edited.area, "New");
+  assert.match(validateReportLocation(edited), /confirm/);
+  assert.deepEqual(buildReportLocation(edited), { area: "New", type: "Point", coordinates: [73.3, 22.2] });
+});
+
+test("clearing location removes both drafts and coordinates without changing the active method", () => {
+  const cleared = clearReportLocation({ mode: "map", area: "Near library", manualArea: "Hostel", mapArea: "Near library", coordinates: [73.3, 22.2], confirmed: true, mapConfirmed: true });
+  assert.equal(cleared.mode, "map");
+  assert.equal(cleared.area, "");
+  assert.equal(cleared.manualArea, "");
+  assert.equal(cleared.mapArea, "");
+  assert.equal(cleared.coordinates, null);
+  assert.equal(cleared.confirmed, false);
 });

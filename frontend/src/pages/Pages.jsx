@@ -1872,7 +1872,7 @@ export function ReportForm({ type = "lost", edit = false }) {
   const reportLabel = type === "lost" ? "lost" : "found";
   return (
     <div
-      className={`content report-page${step === 2 ? " report-page-photos" : ""}`}
+      className={`content report-page${step === 2 ? " report-page-photos" : ""}${step === 3 ? " report-page-location" : ""}`}
     >
       <div className="report-workspace">
         <nav className="report-stepper" aria-label="Report progress">
@@ -2090,7 +2090,14 @@ export function ReportForm({ type = "lost", edit = false }) {
                 </div>
                 <div>
                   <dt>Location</dt>
-                  <dd>{form.location.area || "—"}</dd>
+                  <dd>
+                    {form.location.area || "—"}
+                    {form.location.mode === "map" && Array.isArray(form.location.coordinates) && form.location.coordinates.length === 2 && (
+                      <small className="report-review-location-coordinates">
+                        {`Latitude ${Number(form.location.coordinates[1]).toFixed(6)}, longitude ${Number(form.location.coordinates[0]).toFixed(6)}`}
+                      </small>
+                    )}
+                  </dd>
                 </div>
                 <div>
                   <dt>Photos</dt>

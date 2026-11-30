@@ -3,6 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { moderateLost } from "../../api/lostApi";
 import { moderateFound } from "../../api/foundApi";
 import { errorMessage } from "../../api/axiosClient";
+import ModerationActionSelect from "./ModerationActionSelect";
 
 export default function ModerationControl({ type, id, onDone }) {
   const [open, setOpen] = useState(false),
@@ -40,17 +41,15 @@ export default function ModerationControl({ type, id, onDone }) {
         </button>
       ) : (
         <form className="form-stack" onSubmit={submit}>
-          <label>
-            Action
-            <select value={action} onChange={(e) => A(e.target.value)}>
-              <option value="FLAGGED">Flag for review</option>
-              <option value="INVALIDATED">Invalidate report</option>
-              <option value="DUPLICATE">Mark as duplicate</option>
-            </select>
-          </label>
+          <div className="moderation-action-field">
+            <label id="report-moderation-action-label">Action</label>
+            <ModerationActionSelect value={action} onChange={A} disabled={busy} />
+          </div>
           <label>
             Reason
             <textarea
+              className="moderation-reason"
+              style={{ resize: "none" }}
               required
               rows="3"
               value={reason}
